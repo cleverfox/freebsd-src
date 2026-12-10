@@ -401,7 +401,8 @@ sdhci_fdt_attach(device_t dev)
 		sc->no_18v = true;
 	if (OF_hasprop(node, "wp-inverted"))
 		sc->wp_inverted = true;
-	if (OF_hasprop(node, "disable-wp"))
+	/* Non-removable media (eMMC) has no write-protect switch. */
+	if (OF_hasprop(node, "disable-wp") || OF_hasprop(node, "non-removable"))
 		sc->wp_disabled = true;
 
 	/* Allocate IRQ. */
