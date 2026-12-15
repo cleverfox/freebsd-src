@@ -1145,6 +1145,38 @@ eqos_setup_dma(struct eqos_softc *sc)
 	return (0);
 }
 
+/*
+ * Return the MDIO address of the PHY referenced by the "phy-handle" property,
+ * or MII_PHY_ANY if there is none.
+ *
+ * Some PHYs (e.g. Motorcomm YT8511) also answer on the MDIO broadcast address
+ * 0 in addition to their strapped address.  Probing every address then
+ * attaches two PHY instances to the same chip, and mii_phy_reset() sets
+ * BMCR_ISO on the "inactive" instance, isolating the real PHY: the link stays
+ * up on the wire but no frames pass and the TX DMA stalls (watchdog timeout).
+ */
+static int
+eqos_phy_addr(device_t dev)
+{
+#ifdef FDT
+	phandle_t node, phynode;
+	pcell_t xref, reg;
+
+	node = ofw_bus_get_node(dev);
+	if (node <= 0 ||
+	    OF_getencprop(node, "phy-handle", &xref, sizeof(xref)) <= 0)
+		return (MII_PHY_ANY);
+	phynode = OF_node_from_xref(xref);
+	if (phynode <= 0 ||
+	    OF_getencprop(phynode, "reg", &reg, sizeof(reg)) <= 0 ||
+	    reg >= MII_NPHY)
+		return (MII_PHY_ANY);
+	return (reg);
+#else
+	return (MII_PHY_ANY);
+#endif
+}
+
 static int
 eqos_attach(device_t dev)
 {
@@ -1155,6 +1187,7 @@ eqos_attach(device_t dev)
 	u_int userver, snpsver;
 	int error;
 	int n;
+	int phy;
 
 	/* default values */
 	sc->thresh_dma_mode = false;
@@ -1241,8 +1274,9 @@ eqos_attach(device_t dev)
 	if_setcapenable(ifp, if_getcapabilities(ifp));
 
 	/* Attach MII driver */
+	phy = eqos_phy_addr(dev);
 	if ((error = mii_attach(sc->dev, &sc->miibus, ifp, eqos_media_change,
-	    eqos_media_status, BMSR_DEFCAPMASK, MII_PHY_ANY,
+	    eqos_media_status, BMSR_DEFCAPMASK, phy,
 	    MII_OFFSET_ANY, 0))) {
 		device_printf(sc->dev, "PHY attach failed\n");
 		return (ENXIO);
