@@ -767,6 +767,9 @@ struct rk_pinctrl_conf rk3399_conf = {
 #define	GRF_IOFUNC_SEL0		0x0300
 #define	 GMAC1_IOMUX_SEL_M0		0x01000000
 #define	 GMAC1_IOMUX_SEL_M1		0x01000100
+#define	GRF_IOFUNC_SEL3		0x030c
+#define	 UART1_IOMUX_SEL_M0		0x01000000
+#define	 UART1_IOMUX_SEL_M1		0x01000100
 
 static struct rk_pinctrl_gpio rk3568_gpio_bank[] = {
 	RK_GPIO(0, "gpio0"),
@@ -1250,6 +1253,13 @@ rk_pinctrl_configure_pin(struct rk_pinctrl_softc *sc, uint32_t *pindata)
 		if (bank == 4 && pin == 7 && function == 3)
 			SYSCON_WRITE_4(sc->grf,
 			    GRF_IOFUNC_SEL0, GMAC1_IOMUX_SEL_M1);
+		/* UART1 iomux route: GPIO2_B4 (M0) or GPIO3_D6 (M1) */
+		if (bank == 2 && pin == 12 && function == 2)
+			SYSCON_WRITE_4(sc->grf,
+			    GRF_IOFUNC_SEL3, UART1_IOMUX_SEL_M0);
+		if (bank == 3 && pin == 30 && function == 4)
+			SYSCON_WRITE_4(sc->grf,
+			    GRF_IOFUNC_SEL3, UART1_IOMUX_SEL_M1);
 	}
 }
 
