@@ -1392,6 +1392,61 @@ aw_gpio_pic_map_gpio(struct aw_gpio_softc *sc, struct intr_map_data_gpio *dag,
 	return (0);
 }
 
+/*
+ * Map an FDT interrupt specifier <port pin flags> (the Linux sunxi pinctrl
+ * binding: port indexed from PA = 0, standard FDT trigger flags), as used by
+ * device nodes with interrupt-parent = <&pio> / <&r_pio>.  Only pins with an
+ * EINT function can be mapped.
+ */
+static int
+aw_gpio_pic_map_fdt(struct aw_gpio_softc *sc, struct intr_map_data_fdt *daf,
+    u_int *irqp, u_int *mode)
+{
+	const struct allwinner_pins *pins;
+	u_int irq, m;
+
+	if (daf->ncells != 3)
+		return (EINVAL);
+
+	switch (daf->cells[2]) {
+	case 1:
+		m = GPIO_INTR_EDGE_RISING;
+		break;
+	case 2:
+		m = GPIO_INTR_EDGE_FALLING;
+		break;
+	case 3:
+		m = GPIO_INTR_EDGE_BOTH;
+		break;
+	case 4:
+		m = GPIO_INTR_LEVEL_HIGH;
+		break;
+	case 8:
+		m = GPIO_INTR_LEVEL_LOW;
+		break;
+	default:
+		return (EINVAL);
+	}
+
+	pins = sc->conf->padconf->pins;
+	for (irq = 0; irq < sc->nirqs; irq++) {
+		if (pins[sc->gpio_pic_irqsrc[irq].pin].port == daf->cells[0] &&
+		    pins[sc->gpio_pic_irqsrc[irq].pin].pin == daf->cells[1])
+			break;
+	}
+	if (irq == sc->nirqs) {
+		device_printf(sc->sc_dev, "no EINT function on P%c%u\n",
+		    'A' + daf->cells[0], daf->cells[1]);
+		return (EINVAL);
+	}
+
+	*irqp = irq;
+	if (mode != NULL)
+		*mode = m;
+
+	return (0);
+}
+
 static int
 aw_gpio_pic_map_intr(device_t dev, struct intr_map_data *data,
     struct intr_irqsrc **isrcp)
@@ -1407,13 +1462,18 @@ aw_gpio_pic_map_intr(device_t dev, struct intr_map_data *data,
 		    (struct intr_map_data_gpio *)data,
 		  &irq, NULL);
 		break;
+	case INTR_MAP_DATA_FDT:
+		err = aw_gpio_pic_map_fdt(sc,
+		    (struct intr_map_data_fdt *)data,
+		  &irq, NULL);
+		break;
 	default:
 		return (ENOTSUP);
 	};
 
 	if (err == 0)
 		*isrcp = &sc->gpio_pic_irqsrc[irq].isrc;
-	return (0);
+	return (err);
 }
 
 static int
@@ -1433,6 +1493,13 @@ aw_gpio_pic_setup_intr(device_t dev, struct intr_irqsrc *isrc,
 	case INTR_MAP_DATA_GPIO:
 		err = aw_gpio_pic_map_gpio(sc,
 		    (struct intr_map_data_gpio *)data,
+		  &irq, &mode);
+		if (err != 0)
+			return (err);
+		break;
+	case INTR_MAP_DATA_FDT:
+		err = aw_gpio_pic_map_fdt(sc,
+		    (struct intr_map_data_fdt *)data,
 		  &irq, &mode);
 		if (err != 0)
 			return (err);
