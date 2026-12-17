@@ -123,14 +123,30 @@ static bool
 vt_simplefb_node(phandle_t *nodep)
 {
 	phandle_t chosen, node;
+	pcell_t v;
 
 	chosen = OF_finddevice("/chosen");
 	if (chosen == -1)
 		return (false);
 
 	for (node = OF_child(chosen); node != 0; node = OF_peer(node)) {
-		if (ofw_bus_node_is_compatible(node, "simple-framebuffer"))
-			break;
+		if (!ofw_bus_node_is_compatible(node, "simple-framebuffer"))
+			continue;
+		/*
+		 * Skip template nodes: some device trees (e.g. Allwinner)
+		 * ship disabled, unfilled simple-framebuffer nodes for the
+		 * bootloader to complete and enable.  Picking one gives vt a
+		 * 0x0 screen and panics vt_upgrade ("tp_row 0 must be <
+		 * screen height 0").
+		 */
+		if (!ofw_bus_node_status_okay(node))
+			continue;
+		if (OF_getencprop(node, "width", &v, sizeof(v)) <= 0 ||
+		    v == 0 ||
+		    OF_getencprop(node, "height", &v, sizeof(v)) <= 0 ||
+		    v == 0)
+			continue;
+		break;
 	}
 	if (node == 0)
 		return (false);
